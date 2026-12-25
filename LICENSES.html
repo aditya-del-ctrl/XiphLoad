@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XiphLoad — Third-Party Licenses</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background-color: #0b0e17;
+      color: #e2e8f0;
+      margin: 0;
+      padding: 32px 24px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 {
+      color: #00f0ff;
+      border-bottom: 2px solid #e5ff44;
+      padding-bottom: 10px;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      color: #94a3b8;
+      margin-bottom: 24px;
+    }
+    .toc {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-left: 3px solid #00f0ff;
+      padding: 16px 20px;
+      margin-bottom: 28px;
+    }
+    .toc h2 {
+      margin-top: 0;
+      font-size: 16px;
+      color: #e5ff44;
+    }
+    .toc ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      columns: 2;
+    }
+    .toc li {
+      margin: 4px 0;
+    }
+    .toc a {
+      color: #38bdf8;
+      text-decoration: none;
+    }
+    .toc a:hover {
+      text-decoration: underline;
+    }
+    .pkg {
+      background: #111827;
+      border: 1px solid #1e293b;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .pkg-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .pkg-name {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .pkg-license {
+      font-size: 12px;
+      font-weight: 700;
+      color: #07090f;
+      background: #e5ff44;
+      padding: 2px 8px;
+    }
+    .pkg-meta {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 12px;
+    }
+    .pkg-meta a {
+      color: #38bdf8;
+    }
+    pre {
+      background: #07090f;
+      border: 1px solid #1e293b;
+      padding: 14px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>XiphLoad — Open Source &amp; Third-Party Licenses</h1>
+    <p class="subtitle">
+      Notices and license texts for XiphLoad and the third-party libraries and tools it uses.
+    </p>
+
+    <div class="toc">
+      <h2>Included Components</h2>
+      <ul>
+        <li><a href="#download-manager">Download Manager (MIT)</a></li>
+        <li><a href="#pyside6">PySide6 / Qt for Python (LGPL-3.0)</a></li>
+        <li><a href="#httpx">httpx (BSD-3-Clause)</a></li>
+        <li><a href="#yt-dlp">yt-dlp (The Unlicense)</a></li>
+        <li><a href="#imageio-ffmpeg">imageio-ffmpeg (BSD-2-Clause)</a></li>
+        <li><a href="#ffmpeg">FFmpeg (LGPL-2.1+ / GPL-2.0+)</a></li>
+        <li><a href="#pyinstaller">PyInstaller (GPL-2.0 + Bootloader Exception)</a></li>
+        <li><a href="#pytest">pytest (MIT) &amp; pytest-asyncio (Apache-2.0)</a></li>
+      </ul>
+    </div>
+
+    <div class="pkg" id="download-manager">
+      <div class="pkg-header">
+        <span class="pkg-name">Download Manager</span>
+        <span class="pkg-license">MIT License</span>
+      </div>
+      <div class="pkg-meta">Copyright (c) 2026 Download Manager Contributors</div>
+      <pre>Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    </div>
+
+    <div class="pkg" id="pyside6">
+      <div class="pkg-header">
+        <span class="pkg-name">PySide6 (Qt for Python)</span>
+        <span class="pkg-license">LGPL-3.0-only</span>
+      </div>
+      <div class="pkg-meta">
+        The Qt Company Ltd. — <a href="https://doc.qt.io/qtforpython-6/">https://doc.qt.io/qtforpython-6/</a>
+      </div>
+      <pre>PySide6 is licensed under the GNU Lesser General Public License v3.0 (LGPL-3.0).
+Full license text: https://www.gnu.org/licenses/lgpl-3.0.txt</pre>
+    </div>
+
+    <div class="pkg" id="httpx">
+      <div class="pkg-header">
+        <span class="pkg-name">httpx</span>
+        <span class="pkg-license">BSD-3-Clause</span>
+      </div>
+      <div class="pkg-meta">
+        Copyright © 2019, Encode OSS Ltd. — <a href="https://www.python-httpx.org/">https://www.python-httpx.org/</a>
+      </div>
+      <pre>Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.</pre>
+    </div>
+
+    <div class="pkg" id="yt-dlp">
+      <div class="pkg-header">
+        <span class="pkg-name">yt-dlp</span>
+        <span class="pkg-license">The Unlicense</span>
+      </div>
+      <div class="pkg-meta">
+        <a href="https://github.com/yt-dlp/yt-dlp">https://github.com/yt-dlp/yt-dlp</a>
+      </div>
+      <pre>This is free and unencumbered software released into the public domain.
+Anyone is free to copy, modify, publish, use, compile, sell, or distribute this
+software, either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
+
+For more information, please refer to https://unlicense.org/</pre>
+    </div>
+
+    <div class="pkg" id="imageio-ffmpeg">
+      <div class="pkg-header">
+        <span class="pkg-name">imageio-ffmpeg</span>
+        <span class="pkg-license">BSD-2-Clause</span>
+      </div>
+      <div class="pkg-meta">
+        Copyright (c) 2018-2024, imageio contributors — <a href="https://github.com/imageio/imageio-ffmpeg">https://github.com/imageio/imageio-ffmpeg</a>
+      </div>
+      <pre>Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.</pre>
+    </div>
+
+    <div class="pkg" id="ffmpeg">
+      <div class="pkg-header">
+        <span class="pkg-name">FFmpeg</span>
+        <span class="pkg-license">LGPL-2.1+ / GPL-2.0+</span>
+      </div>
+      <div class="pkg-meta">
+        FFmpeg Project — <a href="https://ffmpeg.org/legal.html">https://ffmpeg.org/legal.html</a>
+      </div>
+      <pre>FFmpeg is licensed under the GNU Lesser General Public License (LGPL) version 2.1
+or later, with optional components under the GNU General Public License (GPL)
+version 2 or later depending on the distributed build.</pre>
+    </div>
+
+    <div class="pkg" id="pyinstaller">
+      <div class="pkg-header">
+        <span class="pkg-name">PyInstaller</span>
+        <span class="pkg-license">GPL-2.0 + Bootloader Exception</span>
+      </div>
+      <div class="pkg-meta">
+        <a href="https://pyinstaller.org/">https://pyinstaller.org/</a>
+      </div>
+      <pre>PyInstaller is licensed under the GNU General Public License v2 with a special
+Bootloader Exception allowing PyInstaller to build commercial or non-GPL
+executables.</pre>
+    </div>
+
+    <div class="pkg" id="pytest">
+      <div class="pkg-header">
+        <span class="pkg-name">pytest &amp; pytest-asyncio (Development / Testing)</span>
+        <span class="pkg-license">MIT / Apache-2.0</span>
+      </div>
+      <div class="pkg-meta">
+        <a href="https://docs.pytest.org/">https://docs.pytest.org/</a>
+      </div>
+      <pre>pytest is licensed under the MIT License (Copyright (c) 2004 Holger Krekel and others).
+pytest-asyncio is licensed under the Apache License, Version 2.0.</pre>
+    </div>
+  </div>
+</body>
+</html>

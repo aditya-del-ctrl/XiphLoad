@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>XiphLoad</title>
+  <style>
+    body {
+      width: 280px;
+      margin: 0;
+      padding: 14px;
+      background: #111216;
+      color: #f1f5f9;
+      font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #272a36;
+      color: #94a3b8;
+    }
+    .badge.ok {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+    }
+    .badge.off {
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+    }
+    .card {
+      background: #181a22;
+      border: 1px solid #272a36;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    label.toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(90deg, #7c3aed, #06b6d4);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .65; cursor: wait; }
+    input { accent-color: #22d3ee; width: 18px; height: 18px; }
+    button:hover {
+      opacity: 0.92;
+    }
+    .hint {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">XiphLoad</span>
+    <span id="statusBadge" class="badge">Checking...</span>
+  </div>
+
+  <div class="card">
+    <label class="toggle">
+      <span>Intercept browser downloads</span>
+      <input type="checkbox" id="interceptToggle" />
+    </label>
+  </div>
+
+  <button id="downloadPageBtn">Send page or video to XiphLoad</button>
+  <div id="hintText" class="hint" role="status">
+    Right-click any link or media and choose "Download with XiphLoad".
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

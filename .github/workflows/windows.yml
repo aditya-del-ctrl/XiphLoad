@@ -1,0 +1,108 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Request manual SignPath approval for this main build
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact-id }}
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-build.txt
+      - run: python -m pytest -q
+      - run: node --test tests/extension.test.cjs
+      - name: Build from source
+        run: python -m PyInstaller --noconfirm XiphLoad.spec
+      - name: Check release metadata
+        id: metadata
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VERSION" }
+          $info = (Get-Item dist/XiphLoad.exe).VersionInfo
+          if ($info.ProductName -ne 'XiphLoad' -or $info.OriginalFilename -ne 'XiphLoad.exe' -or
+              $info.CompanyName -ne 'XiphLoad Contributors' -or $info.ProductVersion -ne "$v.0" -or
+              $info.FileVersion -ne "$v.0") { throw "Inconsistent Windows metadata" }
+          "version=$v.0" >> $env:GITHUB_OUTPUT
+      - name: Upload only the unsigned application
+        if: github.event_name != 'pull_request'
+        id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: XiphLoad-unsigned
+          path: dist/XiphLoad.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.sign &&
+      github.ref == 'refs/heads/main' && vars.SIGNPATH_ENABLED == 'true'
+    runs-on: windows-2025
+    environment: signpath-release
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Submit this run's build for approval
+        uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.artifact }}
+          parameters: |
+            version: "${{ needs.build.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Verify publisher, timestamp and version
+        shell: pwsh
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+          EXPECTED_SUBJECT: ${{ vars.SIGNPATH_PUBLISHER_SUBJECT }}
+        run: |
+          $file = Get-Item signed/XiphLoad.exe
+          $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+          if (!$env:EXPECTED_SUBJECT -or $sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or
+              $sig.SignerCertificate.Subject -ne $env:EXPECTED_SUBJECT -or
+              $file.VersionInfo.ProductVersion -ne $env:EXPECTED_VERSION -or
+              $file.VersionInfo.ProductName -ne 'XiphLoad') { throw "Release verification failed" }
+          (Get-FileHash $file.FullName -Algorithm SHA256).Hash + '  XiphLoad.exe' |
+            Set-Content signed/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: XiphLoad-signed
+          path: |
+            signed/XiphLoad.exe
+            signed/SHA256SUMS.txt
+          if-no-files-found: error
