@@ -21,10 +21,38 @@ jobs:
     outputs:
       artifact: ${{ steps.package.outputs.artifact-id }}
       version: ${{ steps.metadata.outputs.version }}
+      requested: ${{ steps.request.outputs.requested }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Detect release request
+        id: request
+        shell: pwsh
+        env:
+          PREVIOUS: ${{ github.event.before }}
+          MANUAL: ${{ inputs.sign }}
+          ENABLED: ${{ vars.SIGNPATH_ENABLED }}
+        run: |
+          $requested = $false
+          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+            if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:MANUAL -eq 'true') {
+              if ($env:ENABLED -ne 'true') { throw 'Signing is disabled. Complete the SignPath activation checklist first.' }
+              $requested = $true
+            } elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:ENABLED -eq 'true' -and
+                      $env:PREVIOUS -match '^[a-f0-9]{40}$' -and $env:PREVIOUS -notmatch '^0+$') {
+              git diff --quiet $env:PREVIOUS HEAD -- VERSION
+              if ($LASTEXITCODE -gt 1) { throw 'Cannot compare release versions' }
+              if ($LASTEXITCODE -eq 1) {
+                $old = git show "${env:PREVIOUS}:VERSION"
+                if ($LASTEXITCODE) { throw 'Cannot read previous version' }
+                $requested = [version](Get-Content VERSION -Raw).Trim() -gt [version]$old.Trim()
+              }
+            }
+          } elseif ($env:MANUAL -eq 'true') { throw 'Signing is restricted to main' }
+          "requested=$($requested.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          exit 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
@@ -62,15 +90,28 @@ jobs:
   sign:
     needs: build
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.sign &&
+      github.repository == 'aditya-del-ctrl/XiphLoad' && needs.build.outputs.requested == 'true' &&
       github.ref == 'refs/heads/main' && vars.SIGNPATH_ENABLED == 'true'
     runs-on: windows-2025
     environment: signpath-release
-    timeout-minutes: 70
+    timeout-minutes: 135
     permissions:
       actions: read
       contents: read
     steps:
+      - name: Check protected signing configuration
+        env:
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          CONFIG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          EXPECTED_SUBJECT: ${{ vars.SIGNPATH_PUBLISHER_SUBJECT }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          foreach ($key in 'TOKEN','ORG','PROJECT','POLICY','CONFIG','EXPECTED_SUBJECT','ARTIFACT') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) { throw "Missing $key" }
+          }
       - name: Submit this run's build for approval
         uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
         with:
@@ -83,7 +124,7 @@ jobs:
           parameters: |
             version: "${{ needs.build.outputs.version }}"
           wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
+          wait-for-completion-timeout-in-seconds: 7200
           output-artifact-directory: signed
       - name: Verify publisher, timestamp and version
         shell: pwsh
@@ -95,6 +136,10 @@ jobs:
           $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
           if (!$env:EXPECTED_SUBJECT -or $sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or
               $sig.SignerCertificate.Subject -ne $env:EXPECTED_SUBJECT -or
+              $sig.SignerCertificate.Subject -eq $sig.SignerCertificate.Issuer -or
+              $file.VersionInfo.OriginalFilename -ne 'XiphLoad.exe' -or
+              $file.VersionInfo.CompanyName -ne 'XiphLoad Contributors' -or
+              $file.VersionInfo.FileVersion -ne $env:EXPECTED_VERSION -or
               $file.VersionInfo.ProductVersion -ne $env:EXPECTED_VERSION -or
               $file.VersionInfo.ProductName -ne 'XiphLoad') { throw "Release verification failed" }
           (Get-FileHash $file.FullName -Algorithm SHA256).Hash + '  XiphLoad.exe' |
@@ -106,3 +151,14 @@ jobs:
             signed/XiphLoad.exe
             signed/SHA256SUMS.txt
           if-no-files-found: error
+
+      - name: Start the setup workflow if connected
+        env:
+          GH_TOKEN: ${{ secrets.SETUP_DISPATCH_TOKEN }}
+        run: |
+          if (!$env:GH_TOKEN) {
+            "Run XiphLoad-Setup manually with desktop_run=$env:GITHUB_RUN_ID." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          gh workflow run setup.yml --repo aditya-del-ctrl/XiphLoad-Setup --ref main -f "desktop_run=$env:GITHUB_RUN_ID"
+          if ($LASTEXITCODE) { throw 'Desktop signed but setup dispatch failed' }
