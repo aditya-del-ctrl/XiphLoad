@@ -72,19 +72,16 @@ def _write_at(fp, pos: int, data: bytes) -> None:
     fp.write(data)
 
 
-def resolve_unique_filename(save_dir: Path, filename: str) -> str:
-    """Avoid overwriting existing files by appending ' (n)' if needed."""
-    candidate = save_dir / filename
-    if not candidate.exists():
-        return filename
-    stem = Path(filename).stem
-    suffix = Path(filename).suffix
-    counter = 1
+def resolve_unique_filename(save_dir: Path, filename: str, reserved: set[Path] | None = None) -> str:
+    """Keep every transfer's destination and partial file separate."""
+    path = Path(filename)
+    index = 0
     while True:
-        new_name = f"{stem} ({counter}){suffix}"
-        if not (save_dir / new_name).exists():
-            return new_name
-        counter += 1
+        name = filename if not index else f"{path.stem} ({index}){path.suffix}"
+        target = save_dir / name
+        if (not reserved or target not in reserved) and not target.exists() and not (save_dir / f"{name}.idm.part").exists():
+            return name
+        index += 1
 
 
 async def _resolve_pinterest_media(client: httpx.AsyncClient, url: str) -> str:
@@ -286,7 +283,13 @@ class DownloadEngine:
     def update_settings(self, new_settings: AppSettings) -> None:
         self.settings = new_settings
         self.storage.save_settings(new_settings)
-        self._schedule_queue()
+        if self._reserved:
+            self.start_queue()
+
+    def _unique_name(self, directory: Path, name: str, exclude: str = "") -> str:
+        reserved = {t.target_path for t in list(self.tasks.values())
+                    if t.id != exclude and t.status != DownloadStatus.COMPLETED}
+        return resolve_unique_filename(directory, name, reserved)
 
     def add_download(
         self,
@@ -307,26 +310,27 @@ class DownloadEngine:
         target_dir.mkdir(parents=True, exist_ok=True)
 
         raw_name = sanitize_filename(filename or extract_filename_from_url(url))
-        unique_name = resolve_unique_filename(target_dir, raw_name)
-        resolved_cat = category or (
-            detect_category(unique_name) if self.settings.auto_categorize else DownloadCategory.OTHER
-        )
-        conns = max(1, min(32, num_connections or self.settings.max_connections))
+        with self._slot_lock:
+            unique_name = self._unique_name(target_dir, raw_name)
+            resolved_cat = category or (
+                detect_category(unique_name) if self.settings.auto_categorize else DownloadCategory.OTHER
+            )
+            conns = max(1, min(32, num_connections or self.settings.max_connections))
 
-        task = DownloadTask(
-            url=url,
-            filename=unique_name,
-            save_dir=str(target_dir),
-            category=resolved_cat,
-            total_size=total_size,
-            supports_range=supports_range,
-            num_connections=conns,
-            status=DownloadStatus.QUEUED,
-            etag=etag,
-            last_modified=last_modified,
-            quality_format=quality_format,
-        )
-        self.tasks[task.id] = task
+            task = DownloadTask(
+                url=url,
+                filename=unique_name,
+                save_dir=str(target_dir),
+                category=resolved_cat,
+                total_size=total_size,
+                supports_range=supports_range,
+                num_connections=conns,
+                status=DownloadStatus.QUEUED,
+                etag=etag,
+                last_modified=last_modified,
+                quality_format=quality_format,
+            )
+            self.tasks[task.id] = task
         self.storage.save_tasks(list(self.tasks.values()))
         self._emit_updated(task)
 
@@ -334,14 +338,16 @@ class DownloadEngine:
             self.start_download(task.id)
         return task
 
-    def start_download(self, task_id: str) -> None:
+    def start_download(self, task_id: str, *, queued_only: bool = False) -> None:
         """Start or resume a download task if concurrency allows, else queue it."""
         task = self.tasks.get(task_id)
         if not task or task.status == DownloadStatus.COMPLETED:
             return
         # Reserve before submission so rapid UI calls cannot oversubscribe the loop.
         with self._slot_lock:
-            if self._closing or task_id in self._reserved:
+            if self._closing or task_id in self._reserved or self.tasks.get(task_id) is not task:
+                return
+            if queued_only and task.status != DownloadStatus.QUEUED:
                 return
             queued = len(self._reserved) >= self.settings.max_concurrent_downloads
             if queued:
@@ -370,7 +376,7 @@ class DownloadEngine:
                 self._cancel_flags.pop(task_id, None)
                 with self._slot_lock:
                     self._reserved.discard(task_id)
-                self._schedule_queue()
+                self.start_queue()
 
         asyncio.run_coroutine_threadsafe(_launch(), self._loop)
 
@@ -388,8 +394,10 @@ class DownloadEngine:
                 self._emit_updated(task)
 
     def pause_all(self) -> None:
-        for task_id in list(self.tasks.keys()):
-            self.pause_download(task_id)
+        # Pause waiting entries first, before any active slot becomes available.
+        tasks = sorted(list(self.tasks.values()), key=lambda t: t.status != DownloadStatus.QUEUED)
+        for task in tasks:
+            self.pause_download(task.id)
 
     def cancel_download(self, task_id: str, delete_files: bool = False) -> None:
         task = self.tasks.get(task_id)
@@ -493,9 +501,12 @@ class DownloadEngine:
 
     def remove_task(self, task_id: str, delete_file: bool = False) -> None:
         self.cancel_download(task_id, delete_files=delete_file)
-        self.tasks.pop(task_id, None)
-        self._pause_flags.pop(task_id, None)
-        self._cancel_flags.pop(task_id, None)
+        with self._slot_lock:
+            self.tasks.pop(task_id, None)
+            # A running worker still needs to observe the cancellation.
+            if task_id not in self._reserved:
+                self._pause_flags.pop(task_id, None)
+                self._cancel_flags.pop(task_id, None)
         self.storage.save_tasks(list(self.tasks.values()))
 
     def clear_completed(self) -> None:
@@ -506,19 +517,18 @@ class DownloadEngine:
             self.tasks.pop(tid, None)
         self.storage.save_tasks(list(self.tasks.values()))
 
-    def _schedule_queue(self) -> None:
+    def start_queue(self) -> None:
+        """Fill free slots in insertion order. A finishing worker calls this again."""
         with self._slot_lock:
             if self._closing:
                 return
-            active_count = len(self._reserved)
-        if active_count >= self.settings.max_concurrent_downloads:
-            return
-        queued = [
-            t for t in self.tasks.values() if t.status == DownloadStatus.QUEUED
-        ]
-        queued.sort(key=lambda t: t.created_at)
-        for task in queued[: self.settings.max_concurrent_downloads - active_count]:
-            self.start_download(task.id)
+            waiting = [t.id for t in list(self.tasks.values())
+                       if t.status == DownloadStatus.QUEUED and t.id not in self._reserved]
+        for task_id in waiting:
+            with self._slot_lock:
+                if len(self._reserved) >= self.settings.max_concurrent_downloads:
+                    break
+            self.start_download(task_id, queued_only=True)
 
     async def _execute_download(self, task: DownloadTask) -> None:
         assert self._client is not None
@@ -537,7 +547,8 @@ class DownloadEngine:
                     )
                     if new_name == task.filename and Path(probe.filename).suffix:
                         new_name = f"{task.filename}{Path(probe.filename).suffix}"
-                    task.filename = resolve_unique_filename(Path(task.save_dir), new_name)
+                    with self._slot_lock:
+                        task.filename = self._unique_name(Path(task.save_dir), new_name, task.id)
                     if self.settings.auto_categorize:
                         task.category = detect_category(task.filename)
                 if probe.total_size > 0:

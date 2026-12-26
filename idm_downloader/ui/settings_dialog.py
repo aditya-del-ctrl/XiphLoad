@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .cyber_widgets import scroll_body
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -30,7 +31,9 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("XiphLoad Settings")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setMinimumWidth(490)
+        self.setMinimumWidth(360)
+        self.setSizeGripEnabled(True)
+        self.resize(600, 480)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -46,7 +49,7 @@ class SettingsDialog(QDialog):
 
         layout = QVBoxLayout()
         layout.setContentsMargins(14, 4, 14, 4)
-        bezel_layout.addLayout(layout)
+        bezel_layout.addWidget(scroll_body(layout), 1)
         form_card = CyberHudCard(self, accent_left="#00f0ff", accent_right="#ffb800", theme_mode=self._theme)
         form = QFormLayout(form_card)
         form.setContentsMargins(16, 14, 16, 16)
@@ -82,7 +85,7 @@ class SettingsDialog(QDialog):
         form.addRow("Speed Limit:", self.speed_spin)
 
         # Checkboxes
-        self.clipboard_chk = QCheckBox("Monitor clipboard for download URLs")
+        self.clipboard_chk = QCheckBox("Prefill Add URL from clipboard")
         self.clipboard_chk.setChecked(settings.clipboard_monitoring)
         form.addRow("", self.clipboard_chk)
 

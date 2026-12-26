@@ -209,3 +209,41 @@ def test_queue_reserves_slot_before_worker_runs(tmp_path):
         engine.shutdown()
         server.shutdown()
         server.server_close()
+
+
+def test_start_queue_drains_duplicate_names_after_failure(tmp_path, monkeypatch):
+    data = b"local queue check" * 1024
+    server, url = _start_server(data)
+    done = threading.Event()
+    completed = []
+
+    def record(task):
+        completed.append(task.id)
+        if len(completed) == 6:
+            done.set()
+
+    engine = DownloadEngine(storage=StorageManager(base_dir=tmp_path / "state"),
+                            on_task_completed=record)
+    try:
+        engine.settings.max_concurrent_downloads = 2
+        tasks = [engine.add_download(url=url, filename="sample.txt", save_dir=str(tmp_path),
+                                     start_immediately=False) for _ in range(7)]
+        import idm_downloader.engine as module
+        probe = module.probe_url_async
+
+        async def checked_probe(client, address):
+            if address.endswith("/unavailable"):
+                raise RuntimeError("local test error")
+            return await probe(client, address)
+
+        monkeypatch.setattr(module, "probe_url_async", checked_probe)
+        tasks[0].url += "/unavailable"
+        assert len({t.target_path for t in tasks}) == 7
+        engine.start_queue()
+        assert done.wait(12), [t.status for t in tasks]
+        assert tasks[0].status == DownloadStatus.ERROR
+        assert all(t.target_path.read_bytes() == data for t in tasks[1:])
+    finally:
+        engine.shutdown()
+        server.shutdown()
+        server.server_close()

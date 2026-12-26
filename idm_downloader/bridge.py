@@ -81,6 +81,13 @@ class ExtensionBridgeServer:
                         return
                     if not 0 < length <= 65536:
                         self._send_json(413, {"error": "Invalid request size"})
+                        # Windows may reset the response if unread input is still buffered.
+                        if length > 65536:
+                            self.connection.settimeout(0.25)
+                            try:
+                                self.rfile.read(min(length, 131072))
+                            except OSError:
+                                pass
                         return
                     self.connection.settimeout(5)
                     raw = self.rfile.read(length).decode("utf-8")

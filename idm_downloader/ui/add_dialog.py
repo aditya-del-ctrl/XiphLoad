@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .cyber_widgets import scroll_body
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
     QApplication,
@@ -51,7 +52,9 @@ class AddDownloadDialog(QDialog):
             flags |= Qt.WindowType.WindowStaysOnTopHint
         self.setWindowFlags(flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(360)
+        self.setSizeGripEnabled(True)
+        self.resize(680, 540)
 
         theme = self.engine.settings.theme
         outer = QVBoxLayout(self)
@@ -68,7 +71,7 @@ class AddDownloadDialog(QDialog):
 
         layout = QVBoxLayout()
         layout.setContentsMargins(14, 4, 14, 4)
-        bezel_layout.addLayout(layout)
+        bezel_layout.addWidget(scroll_body(layout), 1)
         form_card = CyberHudCard(self, accent_left="#00f0ff", accent_right="#ffb800", theme_mode=theme)
         form = QFormLayout(form_card)
         form.setContentsMargins(16, 14, 16, 16)
@@ -122,6 +125,8 @@ class AddDownloadDialog(QDialog):
 
         # File info summary
         self.info_label = QLabel("Size: Unknown  |  Resume capability: Unknown")
+        self.info_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.info_label.setWordWrap(True)
         self.info_label.setStyleSheet(
             "color: #0284c7;" if theme == "light_glass" else "color: #00f0ff;"
         )
@@ -171,7 +176,8 @@ class AddDownloadDialog(QDialog):
         if prefill:
             self.url_edit.setText(prefill)
             self.filename_edit.setText(extract_filename_from_url(prefill))
-            self._on_probe()
+            if initial_url.strip():
+                self._on_probe()
 
     def _url_changed(self, url: str) -> None:
         self._cancel_probe()

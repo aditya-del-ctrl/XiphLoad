@@ -26,6 +26,8 @@ def test_desktop_search_actions_and_probe(tmp_path, monkeypatch):
         assert window.table.rowCount() == 1
         window.table.selectRow(0)
         assert window.btn_pause.isEnabled()
+        assert window.btn_start_queue.isEnabled()
+        assert window.btn_resume.isEnabled()
         window.btn_pause.click()
         assert window.btn_resume.isEnabled()
         window.search.setText("missing")
@@ -40,6 +42,37 @@ def test_desktop_search_actions_and_probe(tmp_path, monkeypatch):
             app.processEvents()
             if os.getenv("XIPH_SCREEN"):
                 window.grab().save(os.path.join(os.environ["XIPH_SCREEN"], theme + ".png"))
+        window.resize(740, 460)
+        app.processEvents()
+        assert window.width() <= 740 and window.height() <= 460
+        assert window._columns <= 4
+        task = next(iter(window.engine.tasks.values()))
+        task.url = "https://example.org/" + "a" * 4000
+        window._show_single_download_screen(task)
+        app.processEvents()
+        assert window.width() <= 740 and window.height() <= 460
+        window.engine.settings.clipboard_monitoring = True
+        with monkeypatch.context() as patch:
+            from types import SimpleNamespace
+            patch.setattr(QApplication, "clipboard", lambda: SimpleNamespace(text=lambda: task.url))
+            patch.setattr(window.engine, "submit_probe", lambda *a, **kw: 1 / 0)
+            prefilled = AddDownloadDialog(window.engine, parent=window)
+            assert prefilled.url_edit.text() == task.url
+            assert len(window.engine.tasks) == 2
+            prefilled.reject()
+        from idm_downloader.security import SecurityReport
+        for item in window.engine.tasks.values():
+            window._show_completion_with_scan(item, SecurityReport())
+        first = window._completion_dialog
+        assert first.isVisible() and not first.isModal()
+        assert len(window._completions) == 1
+        first.reject()
+        app.processEvents()
+        second = window._completion_dialog
+        assert second is not None and second is not first
+        second.reject()
+        app.processEvents()
+        assert window._completion_dialog is None
         pending = Future()
         monkeypatch.setattr(window.engine, "submit_probe", lambda *a, **kw: pending)
         dlg = AddDownloadDialog(window.engine, initial_url="https://example.org/old.zip", parent=window)

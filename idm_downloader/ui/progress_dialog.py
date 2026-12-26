@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .cyber_widgets import scroll_body
 from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QPainter
 from PySide6.QtWidgets import (
@@ -140,7 +141,10 @@ class ActiveDownloadView(QWidget):
         self.engine = engine
         self.task_id: str | None = None
 
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        layout = QVBoxLayout()
+        outer.addWidget(scroll_body(layout))
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(12)
 
@@ -151,6 +155,7 @@ class ActiveDownloadView(QWidget):
         self.back_btn.clicked.connect(self.back_requested.emit)
         self.title_label = QLabel("LOADING...")
         self.title_label.setStyleSheet("font-size: 18px; font-weight: 800; color: #fcee0a;")
+        self.title_label.setTextFormat(Qt.TextFormat.PlainText)
         self.title_label.setWordWrap(True)
         self.big_pct_label = QLabel("0%")
         self.big_pct_label.setStyleSheet(
@@ -170,11 +175,15 @@ class ActiveDownloadView(QWidget):
 
         self.url_label = QLabel()
         self.url_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.url_label.setTextFormat(Qt.TextFormat.PlainText)
         self.url_label.setWordWrap(True)
+        self.url_label.setMaximumHeight(self.url_label.fontMetrics().lineSpacing() * 3)
         self.url_label.setStyleSheet("color: #00f0ff;")
         self.info_form.addRow("URL:", self.url_label)
 
         self.status_label = QLabel()
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_label.setWordWrap(True)
         self.info_form.addRow("Status:", self.status_label)
 
         self.size_label = QLabel()
@@ -264,7 +273,8 @@ class ActiveDownloadView(QWidget):
 
     def set_task(self, task: DownloadTask) -> None:
         self.task_id = task.id
-        self.url_label.setText(task.url)
+        self.url_label.setText(self.url_label.fontMetrics().elidedText(
+            task.url, Qt.TextElideMode.ElideMiddle, max(300, self.width() - 240)))
         self.refresh(task)
 
     def refresh(self, task: DownloadTask) -> None:
@@ -289,7 +299,6 @@ class ActiveDownloadView(QWidget):
         is_active = task.status in (
             DownloadStatus.DOWNLOADING,
             DownloadStatus.CONNECTING,
-            DownloadStatus.QUEUED,
         )
         pct = 100.0 if is_completed else task.progress_percent
         conn_count = len(task.segments) if task.segments else task.num_connections
@@ -319,7 +328,7 @@ class ActiveDownloadView(QWidget):
         self.info_form.setRowVisible(self.eta_label, not is_completed)
         self.pause_resume_btn.setVisible(not is_completed)
         self.cancel_btn.setVisible(not is_completed)
-        self.pause_resume_btn.setText("Pause" if is_active else "Resume")
+        self.pause_resume_btn.setText("Start" if task.status == DownloadStatus.QUEUED else "Pause" if is_active else "Resume")
 
     def _on_pause_resume(self) -> None:
         if not self.task_id:
@@ -327,7 +336,7 @@ class ActiveDownloadView(QWidget):
         task = self.engine.tasks.get(self.task_id)
         if not task:
             return
-        if task.status in (DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.QUEUED):
+        if task.status in (DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING):
             self.engine.pause_download(self.task_id)
         else:
             self.engine.start_download(self.task_id)
@@ -365,10 +374,14 @@ class DownloadProgressDialog(QDialog):
 
         self.url_label = QLabel(task.url)
         self.url_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.url_label.setTextFormat(Qt.TextFormat.PlainText)
         self.url_label.setWordWrap(True)
+        self.url_label.setMaximumHeight(self.url_label.fontMetrics().lineSpacing() * 3)
         info_form.addRow("URL:", self.url_label)
 
         self.status_label = QLabel()
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_label.setWordWrap(True)
         info_form.addRow("Status:", self.status_label)
 
         self.size_label = QLabel()
@@ -490,19 +503,18 @@ class DownloadProgressDialog(QDialog):
         is_active = task.status in (
             DownloadStatus.DOWNLOADING,
             DownloadStatus.CONNECTING,
-            DownloadStatus.QUEUED,
         )
         self.open_file_btn.setVisible(is_completed)
         self.pause_resume_btn.setVisible(not is_completed)
         self.cancel_btn.setVisible(not is_completed)
-        self.pause_resume_btn.setText("Pause" if is_active else "Resume")
+        self.pause_resume_btn.setText("Start" if task.status == DownloadStatus.QUEUED else "Pause" if is_active else "Resume")
         self.close_btn.setText("Close" if is_completed else "Hide")
 
     def _on_pause_resume(self) -> None:
         task = self.engine.tasks.get(self.task_id)
         if not task:
             return
-        if task.status in (DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.QUEUED):
+        if task.status in (DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING):
             self.engine.pause_download(self.task_id)
         else:
             self.engine.start_download(self.task_id)
@@ -543,7 +555,9 @@ class DownloadFinishedDialog(QDialog):
             | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setMinimumWidth(500)
+        self.setMinimumWidth(360)
+        self.setSizeGripEnabled(True)
+        self.resize(660, 400)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -568,7 +582,7 @@ class DownloadFinishedDialog(QDialog):
         body = QVBoxLayout()
         body.setContentsMargins(14, 4, 14, 4)
         body.setSpacing(12)
-        bezel_layout.addLayout(body)
+        bezel_layout.addWidget(scroll_body(body), 1)
 
         card = CyberHudCard(self, accent_left="#00f0ff", accent_right="#e5ff44", theme_mode=theme_mode)
         card_layout = QVBoxLayout(card)
@@ -576,6 +590,7 @@ class DownloadFinishedDialog(QDialog):
         card_layout.setSpacing(8)
 
         file_lbl = QLabel(task.filename)
+        file_lbl.setTextFormat(Qt.TextFormat.PlainText)
         file_lbl.setWordWrap(True)
         file_lbl.setStyleSheet(
             f"font-size: 16px; font-weight: 800; color: {'#0f172a' if is_light else '#fcee0a'};"
@@ -589,6 +604,7 @@ class DownloadFinishedDialog(QDialog):
         sec_col = sec_colors.get(report.level, "#00f0ff")
 
         sec_lbl = QLabel(f"[{report.level}] {report.summary}")
+        sec_lbl.setTextFormat(Qt.TextFormat.PlainText)
         sec_lbl.setWordWrap(True)
         sec_lbl.setStyleSheet(f"font-weight: 700; color: {sec_col};")
         card_layout.addWidget(sec_lbl)
@@ -602,6 +618,7 @@ class DownloadFinishedDialog(QDialog):
             detail_lines.extend(f"• {w}" for w in report.warnings)
 
         details_lbl = QLabel("\n".join(detail_lines))
+        details_lbl.setTextFormat(Qt.TextFormat.PlainText)
         details_lbl.setWordWrap(True)
         details_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         details_lbl.setStyleSheet(

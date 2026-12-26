@@ -7,8 +7,38 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen,
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 
+def fit_window(window):
+    if window.isMaximized() or window.isMinimized() or not window.screen():
+        return
+    area = window.screen().availableGeometry()
+    rect = window.geometry()
+    rect.setSize(rect.size().boundedTo(area.size()))
+    rect.moveLeft(max(area.left(), min(rect.left(), area.right() - rect.width() + 1)))
+    rect.moveTop(max(area.top(), min(rect.top(), area.bottom() - rect.height() + 1)))
+    if rect != window.geometry():
+        window.setGeometry(rect)
+
+
+def scroll_body(layout):
+    from PySide6.QtWidgets import QScrollArea
+    body = QWidget()
+    body.setLayout(layout)
+    scroll = QScrollArea()
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(body)
+    scroll.setStyleSheet("QScrollArea { background: transparent; }")
+    body.setAutoFillBackground(False)
+    return scroll
+
+
 class CyberBezelFrame(QFrame):
     """Frameless container supporting Cyberpunk HUD bezel and Pure Light Glass bezel."""
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        window = self.window()
+        QTimer.singleShot(0, window, lambda: fit_window(window))
 
     def __init__(
         self,
@@ -18,9 +48,46 @@ class CyberBezelFrame(QFrame):
         theme_mode: str = "cyberpunk",
     ) -> None:
         super().__init__(parent)
+        self.setMouseTracking(True)
         self.cut = cut
         self.is_dialog = is_dialog
         self.theme_mode = theme_mode
+
+    def _edges(self, point):
+        edges = Qt.Edge(0)
+        if not self.window().isMaximized():
+            if point.x() < 7:
+                edges |= Qt.Edge.LeftEdge
+            elif point.x() >= self.width() - 7:
+                edges |= Qt.Edge.RightEdge
+            if point.y() < 7:
+                edges |= Qt.Edge.TopEdge
+            elif point.y() >= self.height() - 7:
+                edges |= Qt.Edge.BottomEdge
+        return edges
+
+    def mouseMoveEvent(self, event):
+        edges = self._edges(event.position())
+        cursor = Qt.CursorShape
+        if edges in (Qt.Edge.LeftEdge, Qt.Edge.RightEdge):
+            self.setCursor(cursor.SizeHorCursor)
+        elif edges in (Qt.Edge.TopEdge, Qt.Edge.BottomEdge):
+            self.setCursor(cursor.SizeVerCursor)
+        elif edges:
+            self.setCursor(cursor.SizeFDiagCursor if edges in (
+                Qt.Edge.LeftEdge | Qt.Edge.TopEdge, Qt.Edge.RightEdge | Qt.Edge.BottomEdge
+            ) else cursor.SizeBDiagCursor)
+        else:
+            self.unsetCursor()
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event):
+        edges = self._edges(event.position())
+        if edges and event.button() == Qt.MouseButton.LeftButton:
+            if self.window().windowHandle().startSystemResize(edges):
+                event.accept()
+                return
+        super().mousePressEvent(event)
 
     def set_theme_mode(self, mode: str) -> None:
         self.theme_mode = mode
@@ -708,6 +775,7 @@ class CyberTitleBar(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:
         self._drag_pos = None
+        fit_window(self._window)
 
     def mouseDoubleClickEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:

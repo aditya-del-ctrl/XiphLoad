@@ -46,7 +46,7 @@ from ..models import (
     format_speed,
 )
 from ..security import SecurityReport, scan_downloaded_file
-from ..video_extractor import is_video_page_url
+from PySide6.QtWidgets import QGridLayout
 from .add_dialog import AddDownloadDialog
 from .cyber_widgets import (
     CyberBarcodeWidget,
@@ -128,12 +128,12 @@ class MainWindow(QMainWindow):
         self._active_add_dialog: AddDownloadDialog | None = None
         self._focused_task_id: str | None = None
         self._active_filter: tuple[str, str] = ("all", "All Downloads")
-        self._last_clipboard_url: str = ""
+        self._completions = deque()
+        self._completion_dialog = None
 
         self._build_toolbar()
         self._build_central_ui()
         self._build_status_bar()
-        self._setup_clipboard_monitor()
         self._populate_table()
         self._setup_selection_animation()
         self._setup_tray_icon()
@@ -168,7 +168,10 @@ class MainWindow(QMainWindow):
 
     def _bring_to_front(self, widget=None) -> None:
         target = widget or self
-        target.showNormal()
+        if target.isMinimized():
+            target.showNormal()
+        else:
+            target.show()
         target.raise_()
         target.activateWindow()
         if sys.platform == "win32":
@@ -231,7 +234,8 @@ class MainWindow(QMainWindow):
 
     def _build_toolbar(self) -> None:
         self._toolbar = QWidget()
-        tb_layout = QHBoxLayout(self._toolbar)
+        self._toolbar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._grid = tb_layout = QGridLayout(self._toolbar)
         tb_layout.setContentsMargins(6, 2, 6, 2)
         tb_layout.setSpacing(8)
 
@@ -241,7 +245,6 @@ class MainWindow(QMainWindow):
             btn = CyberButton(label, self, variant=variant)
             btn.setMinimumWidth(96)
             btn.clicked.connect(slot)
-            tb_layout.addWidget(btn)
             self._toolbar_btns.append(btn)
             return btn
 
@@ -253,7 +256,22 @@ class MainWindow(QMainWindow):
         self.btn_clear = _add_btn("CLEAR DONE", self._clear_completed)
         self.btn_clean_cache = _add_btn("CLEAN CACHE", self._clean_temp_cache)
         self.btn_settings = _add_btn("CONFIG", self._open_settings)
-        tb_layout.addStretch()
+        self._columns = 0
+        self._wrap_toolbar()
+
+    def _wrap_toolbar(self):
+        width = max(b.sizeHint().width() for b in self._toolbar_btns) + 8
+        columns = next(n for n in (8, 4, 2, 1) if n == 1 or n * width <= self.width() - 64)
+        if self._columns != columns:
+            self._columns = columns
+            for i, button in enumerate(self._toolbar_btns):
+                self._grid.removeWidget(button)
+                self._grid.addWidget(button, i // columns, i % columns)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "_columns"):
+            self._wrap_toolbar()
 
     def _build_central_ui(self) -> None:
         central = QWidget()
@@ -270,7 +288,7 @@ class MainWindow(QMainWindow):
         self.tree.setIndentation(0)
         self.tree.setItemsExpandable(False)
         self.tree.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.tree.setMinimumWidth(205)
+        self.tree.setMinimumWidth(145)
         self.tree.setMaximumWidth(260)
 
         header_font = QFont()
@@ -357,7 +375,12 @@ class MainWindow(QMainWindow):
         self.search.setPlaceholderText("Search downloads by name or URL")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._populate_table)
-        table_card_layout.addWidget(self.search)
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.search, 1)
+        self.btn_start_queue = CyberButton("START QUEUE", self, variant="primary")
+        self.btn_start_queue.clicked.connect(self.engine.start_queue)
+        search_row.addWidget(self.btn_start_queue)
+        table_card_layout.addLayout(search_row)
         self.empty_hint = QLabel()
         self.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         table_card_layout.addWidget(self.empty_hint)
@@ -407,7 +430,7 @@ class MainWindow(QMainWindow):
         self.inspector_label.setTextFormat(Qt.TextFormat.PlainText)
         self.inspector_label.setStyleSheet("color: #00f0ff; font-weight: 600;")
         self.inspector_seg_bar = SegmentBarWidget()
-        self.inspector_seg_bar.setMinimumWidth(260)
+        self.inspector_seg_bar.setMinimumWidth(130)
         inspector_row.addWidget(self.inspector_label, 1)
         inspector_row.addWidget(self.inspector_seg_bar, 1)
         right_layout.addWidget(self.inspector_card)
@@ -443,7 +466,7 @@ class MainWindow(QMainWindow):
         bezel_layout.addWidget(self.stack, 1)
 
         self.status_bar = QStatusBar()
-        self.status_bar.setSizeGripEnabled(False)
+        self.status_bar.setSizeGripEnabled(True)
         bezel_layout.addWidget(self.status_bar)
 
         self.setCentralWidget(self.bezel)
@@ -469,7 +492,7 @@ class MainWindow(QMainWindow):
         self.barcode_widget.set_theme_mode(theme)
         self.inspector_seg_bar.set_theme_mode(theme)
         self.active_download_view.set_theme_mode(theme)
-        for btn in self._toolbar_btns:
+        for btn in [*self._toolbar_btns, self.btn_start_queue]:
             btn.set_theme_mode(theme)
 
         if is_glass:
@@ -514,39 +537,6 @@ class MainWindow(QMainWindow):
 
     def _build_status_bar(self) -> None:
         self._update_status_bar()
-
-    def _setup_clipboard_monitor(self) -> None:
-        QApplication.clipboard().dataChanged.connect(self._on_clipboard_changed)
-
-    def _on_clipboard_changed(self) -> None:
-        if not self.engine.settings.clipboard_monitoring:
-            return
-        text = QApplication.clipboard().text().strip()
-        if (
-            not text
-            or text == self._last_clipboard_url
-            or not text.startswith(("http://", "https://"))
-            or "\n" in text
-            or len(text) > 2048
-        ):
-            return
-        self._last_clipboard_url = text
-        # Prompt for direct file links, image CDN links, Pinterest, or video-platform links
-        path_part = text.split("?")[0].split("#")[0]
-        looks_like_file = "." in path_part.rsplit("/", 1)[-1]
-        looks_like_media_query = any(k in text.lower() for k in ("format=", "fm=", "pinterest.", "pin.it/", "pinimg.com"))
-        if looks_like_file or looks_like_media_query or is_video_page_url(text):
-            if self._active_add_dialog is not None and self._active_add_dialog.isVisible():
-                return
-            msg = QMessageBox(self if self.isVisible() else None)
-            msg.setWindowTitle("Download URL Detected")
-            msg.setIcon(QMessageBox.Icon.Question)
-            msg.setText(f"Download this link?\n\n{text}")
-            msg.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-            msg.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-            self._bring_to_front(msg)
-            if msg.exec() == QMessageBox.StandardButton.Yes:
-                self.open_add_dialog(initial_url=text, from_external=True)
 
     def _on_extension_download(self, url: str, filename: str) -> None:
         if self._active_add_dialog is not None:
@@ -779,6 +769,8 @@ class MainWindow(QMainWindow):
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def _on_task_updated(self, task: DownloadTask) -> None:
+        if task.id not in self.engine.tasks:
+            return
         # Skip expensive UI repaints when hidden in the system tray
         if not self.isVisible():
             return
@@ -817,14 +809,30 @@ class MainWindow(QMainWindow):
     def _show_completion_with_scan(self, task: DownloadTask, report: SecurityReport) -> None:
         self.status_bar.showMessage(f"Completed: {task.filename} [{report.level}]", 6000)
 
+        self._completions.append((task, report))
+        self._next_completion()
+
+    def _next_completion(self):
+        if self._completion_dialog is not None or not self._completions:
+            return
+        task, report = self._completions.popleft()
+        if task.id not in self.engine.tasks:
+            QTimer.singleShot(0, self._next_completion)
+            return
         dlg = DownloadFinishedDialog(
             task=task,
             report=report,
             theme_mode=self.engine.settings.theme,
             parent=self if self.isVisible() else None,
         )
-        self._bring_to_front(dlg)
-        dlg.exec()
+        self._completion_dialog = dlg
+        dlg.finished.connect(lambda _: self._finish_completion(task, dlg))
+        dlg.show()
+
+    def _finish_completion(self, task, dlg):
+        self._completion_dialog = None
+        dlg.deleteLater()
+        QTimer.singleShot(0, self._next_completion)
 
         if dlg.action_taken == "open_file" and task.target_path.exists():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(task.target_path)))
@@ -842,7 +850,9 @@ class MainWindow(QMainWindow):
         tid = self._selected_task_id()
         task = self.engine.tasks.get(tid) if tid else None
         running = (DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.QUEUED)
-        self.btn_resume.setEnabled(bool(task and task.status not in (*running, DownloadStatus.COMPLETED)))
+        waiting = bool(task and task.status == DownloadStatus.QUEUED)
+        self.btn_resume.setText("START" if waiting else "RESUME")
+        self.btn_resume.setEnabled(waiting or bool(task and task.status not in (*running, DownloadStatus.COMPLETED)))
         self.btn_pause.setEnabled(bool(task and task.status in running))
         self.btn_delete.setEnabled(task is not None)
         if not task:
@@ -858,6 +868,7 @@ class MainWindow(QMainWindow):
         tasks = list(self.engine.tasks.values())
         active = [t for t in tasks if t.status == DownloadStatus.DOWNLOADING]
         self.btn_clear.setEnabled(any(t.status == DownloadStatus.COMPLETED for t in tasks))
+        self.btn_start_queue.setEnabled(any(t.status == DownloadStatus.QUEUED for t in tasks))
         self.btn_pause_all.setEnabled(any(t.status in (DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.QUEUED) for t in tasks))
         bridge = "Browser bridge ready" if self._bridge_online else "Browser bridge unavailable"
         total_speed = sum(t.speed_bps for t in active)

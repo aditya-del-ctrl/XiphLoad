@@ -1,6 +1,6 @@
 [project]
 name = "xiphload"
-version = "1.6.0"
+version = "1.6.1"
 description = "XiphLoad — A multi-connection segmented download manager built with PySide6 and httpx."
 readme = "README.md"
 requires-python = ">=3.10"
